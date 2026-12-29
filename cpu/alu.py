@@ -21,5 +21,13 @@ class ALU:
             return self._to_signed(a ^ b)
         elif op == "SLT":
             return 1 if a < b else 0
+        elif op == "SLTU":
+            return int((a & 0xffffffff) < (b & 0xffffffff))
+        elif op == "SLL":
+            return self._to_signed(a << (b & 31))
+        elif op == "SRL":
+            return self._to_signed((a & 0xffffffff) >> (b & 31))
+        elif op == "SRA":
+            return self._to_signed(a) >> (b & 31)
         else:
             raise ALUError(f"Operation {op} not supported by ALU yet.")

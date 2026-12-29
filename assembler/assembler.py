@@ -1,60 +1,48 @@
-"""Assembler: Orchestrates parsing and encoding to create machine code."""
-
+"""Two-pass assembler for the supported RV32I instruction subset."""
 from assembler.parser import Parser
 from assembler.encoder import Encoder
-from config import PC_START, PC_INCREMENT, OPCODES
+from config import PC_START, PC_INCREMENT, OPCODES, MEMORY_SIZE
 from utils.exceptions import AssemblyError
+
 
 class Assembler:
     def __init__(self):
         self.parser = Parser()
         self.encoder = Encoder()
+        self.source_lines = []
 
     def assemble(self, assembly_text):
-        parsed_instructions = self.parser.parse(assembly_text)
-        labels = self.parser.labels
-        machine_code = []
-        
-        for mnemonic, args, line_num, original_line in parsed_instructions:
-            current_pc = PC_START + (len(machine_code) * PC_INCREMENT)
-            
-            # 1. Resolve Labels
-            if mnemonic in ["BEQ", "BNE", "JAL"]:
-                label_idx = -1
-                if isinstance(args[label_idx], str):
-                    label_name = args[label_idx]
-                    if label_name not in labels:
-                        raise AssemblyError(f"Line {line_num}: Undefined label '{label_name}'")
-                    target_pc = PC_START + (labels[label_name] * PC_INCREMENT)
-                    offset = target_pc - current_pc
-                    args[label_idx] = offset
-            
-            # 2. Instruction Encoding
-            itype = OPCODES[mnemonic]["type"]
-            
+        self.source_lines = []
+        parsed = self.parser.parse(assembly_text)
+        if len(parsed) * PC_INCREMENT > MEMORY_SIZE:
+            raise AssemblyError("Program exceeds available memory")
+        codes = []
+        for mnemonic, args, line, original in parsed:
+            kind = OPCODES[mnemonic]["type"]
+            args = list(args)
+            if kind in ("B", "J") and isinstance(args[-1], str):
+                label = args[-1]
+                if label not in self.parser.labels:
+                    raise AssemblyError(f"Line {line}: Undefined label '{label}'")
+                args[-1] = (self.parser.labels[label] - len(codes)) * PC_INCREMENT
+            if kind in ("I", "S", "B", "J"):
+                imm = args[-1]
+                bits = {"I": 12, "S": 12, "B": 13, "J": 21}[kind]
+                if not -(1 << (bits - 1)) <= imm < (1 << (bits - 1)):
+                    raise AssemblyError(f"Line {line}: Immediate outside signed {bits}-bit range")
+                if kind in ("B", "J") and imm % 4:
+                    raise AssemblyError(f"Line {line}: Target must be 4-byte aligned")
             try:
-                if itype == "R":
-                    code = self.encoder.encode(mnemonic, args[0], args[1], args[2])
-                elif itype == "I":
-                    code = self.encoder.encode(mnemonic, args[0], args[1], args[2])
-                elif itype == "S":
-                    code = self.encoder.encode(mnemonic, args[1], args[0], args[2]) 
-                elif itype == "B":
-                    code = self.encoder.encode(mnemonic, args[0], args[1], args[2])
-                elif itype == "J":
-                    code = self.encoder.encode(mnemonic, args[0], args[1])
-                    
-                machine_code.append(code)
-            except Exception as e:
-                raise AssemblyError(f"Line {line_num}: Encoding failed for '{original_line}'. Error: {str(e)}")
-                
-        return machine_code
+                operands = [args[1], args[0], args[2]] if kind == "S" else args
+                codes.append(self.encoder.encode(mnemonic, *operands))
+            except Exception as exc:
+                raise AssemblyError(f"Line {line}: {exc}") from exc
+        self.source_lines = [item[2] for item in parsed]
+        return codes
 
     def assemble_file(self, input_path, output_path):
-        with open(input_path, 'r') as f:
-            assembly_text = f.read()
-        machine_code = self.assemble(assembly_text)
-        with open(output_path, 'w') as f:
-            for code in machine_code:
-                f.write(f"{code:08X}\n")
-        return machine_code
+        with open(input_path, encoding="utf-8") as source:
+            codes = self.assemble(source.read())
+        with open(output_path, "w", encoding="utf-8") as output:
+            output.writelines(f"{code:08X}\n" for code in codes)
+        return codes

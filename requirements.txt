@@ -1,0 +1,1 @@
+# Standard library only. Install Python with Tcl/Tk support for the GUI.

@@ -45,3 +45,24 @@ OPCODES = {
     
     "JAL":  {"opcode": 0b1101111, "type": "J"},
 }
+
+OPCODES.update({
+    "SLL":  {"opcode": 0x33, "funct3": 1, "funct7": 0, "type": "R"},
+    "SRL":  {"opcode": 0x33, "funct3": 5, "funct7": 0, "type": "R"},
+    "SRA":  {"opcode": 0x33, "funct3": 5, "funct7": 32, "type": "R"},
+    "SLTU": {"opcode": 0x33, "funct3": 3, "funct7": 0, "type": "R"},
+    "SLTI": {"opcode": 0x13, "funct3": 2, "type": "I"},
+    "XORI": {"opcode": 0x13, "funct3": 4, "type": "I"},
+    "ORI":  {"opcode": 0x13, "funct3": 6, "type": "I"},
+    "ANDI": {"opcode": 0x13, "funct3": 7, "type": "I"},
+    "LB":   {"opcode": 0x03, "funct3": 0, "type": "I"},
+    "LH":   {"opcode": 0x03, "funct3": 1, "type": "I"},
+    "SB":   {"opcode": 0x23, "funct3": 0, "type": "S"},
+    "SH":   {"opcode": 0x23, "funct3": 1, "type": "S"},
+    "BLT":  {"opcode": 0x63, "funct3": 4, "type": "B"},
+    "BGE":  {"opcode": 0x63, "funct3": 5, "type": "B"},
+    "BLTU": {"opcode": 0x63, "funct3": 6, "type": "B"},
+    "BGEU": {"opcode": 0x63, "funct3": 7, "type": "B"},
+    "JALR": {"opcode": 0x67, "funct3": 0, "type": "I"},
+})
+SUPPORTED_INSTRUCTIONS = list(OPCODES)

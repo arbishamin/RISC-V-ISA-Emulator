@@ -1,0 +1,6 @@
+[project]
+name = "rv32-workbench"
+version = "1.0.0"
+description = "Educational RV32I subset emulator and desktop workbench"
+requires-python = ">=3.10"
+dependencies = []

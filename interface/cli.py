@@ -1,72 +1,50 @@
-"""Command Line Interface for the CPU emulator."""
-import sys
-import os
+"""Command-line access to the emulator."""
+import argparse
+from pathlib import Path
 from assembler.assembler import Assembler
 from cpu.processor import Processor
+from utils.exceptions import EmulatorError
+
 
 def print_registers(cpu):
-    print("\n--- Registers ---")
-    regs = cpu.registers.dump()
-    # Print only non-zero registers to keep it clean
-    for i in range(32):
-        val = regs[f"x{i}"]
-        if val != 0 or i == 0:
-            print(f"x{i}: {val}")
-    print(f"PC: {cpu.pc}")
+    for name, value in cpu.registers.dump().items():
+        print(f"{name:>3} {value:>12}  0x{value & 0xffffffff:08X}")
+    print(f" PC  0x{cpu.pc:08X}")
+
 
 def run_cli():
-    if len(sys.argv) < 3:
-        print("Usage:")
-        print("  py main.py run <file.asm>        (Run full program)")
-        print("  py main.py step <file.asm>       (Run step-by-step)")
-        return
-
-    command = sys.argv[1].lower()
-    filepath = sys.argv[2]
-
-    if not os.path.exists(filepath):
-        print(f"Error: File '{filepath}' not found.")
-        return
-
-    # Assemble
-    asm = Assembler()
+    parser = argparse.ArgumentParser(description="RV32 Workbench command line")
+    parser.add_argument("command", choices=("run", "step", "assemble"))
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--output", type=Path, help="Output hex file for assemble")
+    parser.add_argument("--limit", type=int, default=100000)
+    args = parser.parse_args()
+    if args.limit < 1:
+        parser.error("--limit must be positive")
+    if args.command == "assemble" and not args.output:
+        parser.error("assemble requires --output")
     try:
-        machine_code = asm.assemble_file(filepath, filepath.replace('.asm', '.bin'))
-    except Exception as e:
-        print(f"Assembly Error: {e}")
-        return
-
-    # Load
-    cpu = Processor()
-    cpu.load_program(machine_code)
-
-    if command == "run":
-        print(f"Running {filepath}...\n")
-        cpu.run()
-        print_registers(cpu)
-
-    elif command == "step":
-        print(f"Stepping through {filepath}...")
-        print("Press Enter to execute the next instruction (or type 'q' to quit).\n")
-        
-        steps = 0
-        # Yahan humne while True lagaya hai taake user khud control kare
-        while True:
-            instruction = cpu.memory.read_word(cpu.pc)
-            if instruction == 0:
-                print(f"\nReached empty memory at PC {cpu.pc}. Halted.")
+        codes = Assembler().assemble(args.source.read_text(encoding="utf-8"))
+        if args.command == "assemble":
+            if args.source.resolve() == args.output.resolve():
+                parser.error("Output must differ from source")
+            args.output.write_text("".join(f"{word:08X}\n" for word in codes), encoding="utf-8")
+            print(f"Wrote {len(codes)} words to {args.output}")
+            return
+        cpu = Processor()
+        cpu.load_program(codes)
+        for count in range(args.limit):
+            pc = cpu.pc
+            result = cpu.step()
+            if result == "End of program":
+                print(f"Finished after {count} instructions.")
                 break
-                
-            status = cpu.step()
-            steps += 1
-            print(f"[Step {steps}] {status} (PC changed to {cpu.pc})")
-            
-            # Wait for user input
-            user_input = input("> ")
-            if user_input.lower() == 'q':
-                print("Execution stopped by user.")
-                break
-
+            if args.command == "step":
+                print(f"{pc:08X}  {result}")
+                if input("Enter to step, q to quit: ").strip().lower() == "q":
+                    break
+        else:
+            print("Execution limit reached.")
         print_registers(cpu)
-    else:
-        print(f"Unknown command: {command}. Use 'run' or 'step'.")
+    except (OSError, EmulatorError, EOFError) as exc:
+        parser.exit(1, f"Error: {exc}\n")
